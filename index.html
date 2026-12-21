@@ -1,0 +1,915 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Дурка РП 3D</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; user-select:none; -webkit-user-select:none; }
+html, body { width:100%; height:100%; overflow:hidden; background:#111; font-family:Arial,sans-serif; }
+#canvas { display:block; width:100%; height:100%; }
+#ui { position:absolute; inset:0; pointer-events:none; }
+#ui > * { pointer-events:auto; }
+
+/* HUD */
+#hpBar { position:absolute; top:12px; left:12px; width:220px; height:22px; background:#333; border:2px solid #555; border-radius:4px; }
+#hpFill { height:100%; background:linear-gradient(90deg,#c00,#f44); width:100%; transition:width .2s; }
+#hpText { position:absolute; top:14px; left:240px; color:#fff; font-size:14px; text-shadow:0 0 4px #000; }
+#money { position:absolute; top:40px; left:12px; color:#0f0; font-size:16px; text-shadow:0 0 4px #000; }
+#rankInfo { position:absolute; top:64px; left:12px; color:#ff0; font-size:13px; text-shadow:0 0 4px #000; }
+#crosshair { position:absolute; top:50%; left:50%; width:8px; height:8px; margin:-4px 0 0 -4px; border:2px solid #0f0; border-radius:50%; pointer-events:none; }
+
+/* Чат */
+#chatBox { position:absolute; bottom:140px; left:12px; width:340px; max-height:220px; overflow-y:auto; background:rgba(0,0,0,.55); border-radius:6px; padding:6px; color:#eee; font-size:13px; }
+#chatInput { position:absolute; bottom:100px; left:12px; width:340px; height:32px; background:rgba(0,0,0,.7); border:1px solid #555; color:#fff; padding:0 8px; border-radius:4px; display:none; }
+#chatBtn { position:absolute; bottom:100px; left:360px; width:50px; height:32px; background:#333; color:#fff; border:none; border-radius:4px; font-size:12px; }
+
+/* Инвентарь */
+#inv { position:absolute; bottom:12px; left:50%; transform:translateX(-50%); display:flex; gap:6px; }
+.slot { width:52px; height:52px; background:rgba(0,0,0,.6); border:2px solid #666; border-radius:6px; display:flex; align-items:center; justify-content:center; color:#aaa; font-size:11px; text-align:center; }
+.slot.active { border-color:#0f0; }
+
+/* Мобильные кнопки */
+#joystickZone { position:absolute; bottom:20px; left:20px; width:140px; height:140px; border-radius:50%; background:rgba(255,255,255,.08); touch-action:none; display:none; }
+#joystickKnob { position:absolute; width:50px; height:50px; border-radius:50%; background:rgba(255,255,255,.35); top:45px; left:45px; }
+#btnAction { position:absolute; bottom:90px; right:20px; width:70px; height:70px; border-radius:50%; background:rgba(0,150,255,.5); border:2px solid #0af; color:#fff; font-size:12px; display:none; }
+#btnFire { position:absolute; bottom:20px; right:100px; width:70px; height:70px; border-radius:50%; background:rgba(255,50,50,.5); border:2px solid #f44; color:#fff; font-size:12px; display:none; }
+#btnJump { position:absolute; bottom:20px; right:20px; width:70px; height:70px; border-radius:50%; background:rgba(50,200,50,.5); border:2px solid #4f4; color:#fff; font-size:12px; display:none; }
+
+/* Меню */
+#menu { position:absolute; inset:0; background:rgba(0,0,0,.85); display:flex; flex-direction:column; align-items:center; justify-content:center; z-index:100; }
+#menu h1 { color:#f44; font-size:42px; margin-bottom:10px; text-shadow:0 0 20px #f00; }
+#menu input, #menu select { width:280px; height:40px; margin:6px; padding:0 10px; font-size:16px; border-radius:6px; border:1px solid #555; background:#222; color:#fff; }
+#menu button { width:280px; height:44px; margin:8px; font-size:18px; background:#c00; color:#fff; border:none; border-radius:6px; cursor:pointer; }
+#menu button:hover { background:#f00; }
+#testBtn { background:#06c !important; margin-top:20px; }
+
+/* Баннер звания */
+#rankBanner { position:absolute; top:30%; left:50%; transform:translateX(-50%); background:rgba(0,0,0,.8); color:#ff0; font-size:28px; padding:16px 40px; border:3px solid #ff0; border-radius:10px; display:none; z-index:50; text-align:center; }
+
+/* Таблички дверей */
+.label3d { color:#fff; background:rgba(0,0,0,.7); padding:2px 6px; border-radius:3px; font-size:12px; white-space:nowrap; }
+
+.error { position:absolute; top:10px; right:10px; background:#900; color:#fff; padding:8px 12px; border-radius:4px; max-width:300px; font-size:12px; display:none; }
+</style>
+</head>
+<body>
+<div id="ui">
+  <div id="hpBar"><div id="hpFill"></div></div>
+  <div id="hpText">100 / 100</div>
+  <div id="money">$500</div>
+  <div id="rankInfo">Роль: — | Звание: —</div>
+  <div id="crosshair"></div>
+  <div id="chatBox"></div>
+  <input id="chatInput" type="text" maxlength="200" placeholder="РП-сообщение...">
+  <button id="chatBtn">ЧАТ</button>
+  <div id="inv">
+    <div class="slot" data-slot="0">1</div>
+    <div class="slot" data-slot="1">2</div>
+    <div class="slot" data-slot="2">3</div>
+    <div class="slot" data-slot="3">4</div>
+  </div>
+  <div id="joystickZone"><div id="joystickKnob"></div></div>
+  <button id="btnAction">ДЕЙСТВИЕ</button>
+  <button id="btnFire">ОГОНЬ</button>
+  <button id="btnJump">ПРЫЖОК</button>
+  <div id="rankBanner"></div>
+  <div class="error" id="errorBox"></div>
+</div>
+
+<div id="menu">
+  <h1>ДУРКА РП 3D</h1>
+  <input id="nameInput" type="text" placeholder="Твой ник" maxlength="16" value="Игрок">
+  <select id="roleSelect">
+    <option value="Шизоид">Шизоид</option>
+    <option value="Охранник">Охранник</option>
+    <option value="Житель">Житель</option>
+    <option value="Врач">Врач (Хирург)</option>
+    <option value="Лаборант">Врач (Лаборант)</option>
+    <option value="Уборщик">Уборщик</option>
+    <option value="Повар">Повар</option>
+    <option value="Тюремщик">Тюремщик</option>
+    <option value="Менеджер">Менеджер</option>
+    <option value="Оружейник">Оружейник</option>
+    <option value="Снабженец">Снабженец</option>
+    <option value="Торговец">Торговец оружием</option>
+  </select>
+  <button id="startBtn">ВОЙТИ В ИГРУ</button>
+  <button id="testBtn">ТЕСТ: +20 МИНУТ</button>
+  <p style="color:#aaa;margin-top:15px;font-size:13px;">Онлайн через Socket.io • Оффлайн с ботами</p>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="/socket.io/socket.io.js"></script>
+<script>
+window.onerror = function(msg, url, line, col, err) {
+  const box = document.getElementById('errorBox');
+  box.style.display = 'block';
+  box.textContent = 'Ошибка: ' + msg + ' (стр.' + line + ')';
+  console.error(msg, url, line, col, err);
+  return true;
+};
+
+// ===================== ГЛОБАЛЬНЫЕ ПЕРЕМЕННЫЕ =====================
+let scene, camera, renderer, clock;
+let player = null;
+let socket = null;
+let otherPlayers = {};
+let doorsMeshes = {};
+let bloodMeshes = {};
+let isLocked = false;
+let keys = {};
+let velocity = new THREE.Vector3();
+let canJump = true;
+let pitch = 0, yaw = 0;
+let isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+let joyActive = false, joyDX = 0, joyDY = 0;
+let touchLook = { active:false, lastX:0, lastY:0 };
+let playTimeMinutes = parseInt(localStorage.getItem('durka_playTime') || '0');
+let money = parseInt(localStorage.getItem('durka_money') || '500');
+let inventory = JSON.parse(localStorage.getItem('durka_inv') || '[]');
+let currentSlot = 0;
+let bots = [];
+let lastRankCheck = -1;
+
+// ===================== РАНГИ И НАГРАДЫ =====================
+const RANK_TABLE = {
+  'Шизоид': [
+    { min:0,  name:'Новенький шизоид', item:null, hp:100, scale:{x:1,y:1,z:1} },
+    { min:20, name:'Бывалый шизоид', item:'Заточка', hp:100, scale:{x:1,y:1,z:1} },
+    { min:40, name:'Ветеран шизоид', item:'Отмычка', hp:100, scale:{x:1,y:1,z:1} },
+    { min:60, name:'Одержимый шизоид', item:'Ярость', hp:100, scale:{x:1,y:1,z:1} },
+    { min:120,name:'Главный шизоид', item:'Мощный удар', hp:250, scale:{x:1.55,y:1.3,z:1.55} }
+  ],
+  'Охранник': [
+    { min:0,  name:'Рядовой', item:'Дубинка', hp:100, scale:{x:1,y:1,z:1} },
+    { min:20, name:'Стажер', item:'Пистолет', hp:100, scale:{x:1,y:1,z:1} },
+    { min:40, name:'Старший охранник', item:'Дробовик', hp:150, scale:{x:1,y:1,z:1} },
+    { min:60, name:'Командир смены', item:'Карабин', hp:150, scale:{x:1,y:1,z:1} },
+    { min:120,name:'Главный охранник', item:'Автомат', hp:150, scale:{x:1,y:1,z:1} }
+  ],
+  'Житель': [
+    { min:0,  name:'Новенький житель', item:null, hp:100, scale:{x:1,y:1,z:1} },
+    { min:20, name:'Местный', item:'Бейсбольная бита', hp:100, scale:{x:1,y:1,z:1} },
+    { min:40, name:'Бывалый житель', item:'Отмычка', hp:100, scale:{x:1,y:1,z:1} },
+    { min:60, name:'Авторитет района', item:'Пистолет ТТ', hp:100, scale:{x:1,y:1,z:1} },
+    { min:120,name:'Криминальный босс', item:'Скидка 40%', hp:150, scale:{x:1,y:1,z:1} }
+  ],
+  'Врач': [
+    { min:0,  name:'Интерн', item:'Бинты', hp:100, scale:{x:1,y:1,z:1} },
+    { min:20, name:'Дежурный врач', item:'Аптечка', hp:100, scale:{x:1,y:1,z:1} },
+    { min:40, name:'Опытный специалист', item:'Шприц адреналина', hp:100, scale:{x:1,y:1,z:1} },
+    { min:60, name:'Ведущий врач', item:'Транквилизатор', hp:100, scale:{x:1,y:1,z:1} },
+    { min:120,name:'Профессор медицины', item:'Полное лечение', hp:100, scale:{x:1,y:1,z:1} }
+  ],
+  'Лаборант': [
+    { min:0,  name:'Интерн-лаборант', item:'Бинты', hp:100, scale:{x:1,y:1,z:1} },
+    { min:20, name:'Лаборант', item:'Аптечка', hp:100, scale:{x:1,y:1,z:1} },
+    { min:40, name:'Химик', item:'Мутаген', hp:100, scale:{x:1,y:1,z:1} },
+    { min:60, name:'Старший химик', item:'Сыворотка правды', hp:100, scale:{x:1,y:1,z:1} },
+    { min:120,name:'Профессор химии', item:'Вирус Зомби + Антидот', hp:100, scale:{x:1,y:1,z:1} }
+  ],
+  'Уборщик': [
+    { min:0,  name:'Стажер клининга', item:'Швабра', hp:100, scale:{x:1,y:1,z:1} },
+    { min:20, name:'Уборщик', item:'Широкая швабра', hp:100, scale:{x:1,y:1,z:1} },
+    { min:40, name:'Старший уборщик', item:'Технический ключ', hp:100, scale:{x:1,y:1,z:1} },
+    { min:60, name:'Мастер чистоты', item:'Кислотный распылитель', hp:100, scale:{x:1,y:1,z:1} },
+    { min:120,name:'Король швабры', item:'Золотая швабра', hp:100, scale:{x:1,y:1,z:1} }
+  ],
+  'Повар': [
+    { min:0,  name:'Помощник повара', item:'Каша', hp:100, scale:{x:1,y:1,z:1} },
+    { min:20, name:'Повар', item:'Кухонный тесак', hp:100, scale:{x:1,y:1,z:1} },
+    { min:40, name:'Старший повар', item:'Энерго-компот', hp:100, scale:{x:1,y:1,z:1} },
+    { min:60, name:'Су-шеф', item:'Спец-блюдо', hp:100, scale:{x:1,y:1,z:1} },
+    { min:120,name:'Шеф-повар дурки', item:'Еда 100% HP', hp:100, scale:{x:1,y:1,z:1} }
+  ]
+};
+
+function getCurrentRank(role, minutes) {
+  const table = RANK_TABLE[role] || RANK_TABLE['Житель'];
+  let current = table[0];
+  for (let r of table) {
+    if (minutes >= r.min) current = r;
+  }
+  return current;
+}
+
+function applyRankRewards(showBanner = true) {
+  if (!player) return;
+  const roleKey = player.role.startsWith('Врач') ? (player.role.includes('Лаборант') ? 'Лаборант' : 'Врач') : player.role;
+  const rank = getCurrentRank(roleKey, playTimeMinutes);
+  if (rank.name === player.rank && lastRankCheck === playTimeMinutes) return;
+  lastRankCheck = playTimeMinutes;
+  player.rank = rank.name;
+  player.maxHp = rank.hp;
+  player.hp = Math.min(player.hp, player.maxHp);
+  if (rank.scale) {
+    player.modelScale = rank.scale;
+  }
+  if (rank.item && !inventory.includes(rank.item)) {
+    inventory.push(rank.item);
+    if (inventory.length > 4) inventory.shift();
+    localStorage.setItem('durka_inv', JSON.stringify(inventory));
+  }
+  updateHUD();
+  if (showBanner) {
+    const banner = document.getElementById('rankBanner');
+    banner.innerHTML = `ЗВАНИЕ ПОВЫШЕНО!<br>${rank.name}` + (rank.item ? `<br>Получено: ${rank.item}` : '');
+    banner.style.display = 'block';
+    setTimeout(() => banner.style.display = 'none', 4000);
+  }
+  if (socket) {
+    socket.emit('updatePlayer', {
+      rank: player.rank,
+      maxHp: player.maxHp,
+      modelScale: player.modelScale,
+      inventory: inventory
+    });
+  }
+}
+
+// ===================== ИНИЦИАЛИЗАЦИЯ THREE.JS =====================
+function initThree() {
+  scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x87a0b0);
+  scene.fog = new THREE.Fog(0x87a0b0, 40, 120);
+
+  camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 200);
+  camera.position.set(0, 1.6, 25);
+
+  renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.shadowMap.enabled = true;
+  document.body.appendChild(renderer.domElement);
+  renderer.domElement.id = 'canvas';
+
+  clock = new THREE.Clock();
+
+  // Свет
+  const amb = new THREE.AmbientLight(0x666666);
+  scene.add(amb);
+  const dir = new THREE.DirectionalLight(0xffffff, 0.9);
+  dir.position.set(30, 50, 20);
+  dir.castShadow = true;
+  dir.shadow.mapSize.set(2048, 2048);
+  scene.add(dir);
+
+  // Пол улицы
+  const asphaltMat = new THREE.MeshStandardMaterial({ color: 0x333333, roughness: 0.8 });
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), asphaltMat);
+  ground.rotation.x = -Math.PI / 2;
+  ground.receiveShadow = true;
+  scene.add(ground);
+
+  buildHospital();
+  buildStreet();
+  buildSupplyBase();
+
+  window.addEventListener('resize', onResize);
+  document.addEventListener('keydown', e => keys[e.code] = true);
+  document.addEventListener('keyup', e => keys[e.code] = false);
+  document.addEventListener('mousemove', onMouseMove);
+  document.addEventListener('pointerlockchange', () => {
+    isLocked = document.pointerLockElement === renderer.domElement;
+  });
+  renderer.domElement.addEventListener('click', () => {
+    if (!isMobile && !isLocked) renderer.domElement.requestPointerLock();
+  });
+
+  if (isMobile) setupMobile();
+  animate();
+}
+
+function onResize() {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+}
+
+function onMouseMove(e) {
+  if (!isLocked || isMobile) return;
+  yaw -= e.movementX * 0.002;
+  pitch -= e.movementY * 0.002;
+  pitch = Math.max(-1.4, Math.min(1.4, pitch));
+}
+
+// ===================== ПОСТРОЕНИЕ КАРТЫ =====================
+function createTexturedBox(w, h, d, color, x, y, z) {
+  const geo = new THREE.BoxGeometry(w, h, d);
+  const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.7 });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.position.set(x, y, z);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  scene.add(mesh);
+  return mesh;
+}
+
+function createLabel(text, x, y, z) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256; canvas.height = 64;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = 'rgba(0,0,0,0.75)';
+  ctx.fillRect(0, 0, 256, 64);
+  ctx.fillStyle = '#fff';
+  ctx.font = 'bold 22px Arial';
+  ctx.textAlign = 'center';
+  ctx.fillText(text, 128, 40);
+  const tex = new THREE.CanvasTexture(canvas);
+  const mat = new THREE.SpriteMaterial({ map: tex });
+  const sprite = new THREE.Sprite(mat);
+  sprite.scale.set(3, 0.75, 1);
+  sprite.position.set(x, y, z);
+  scene.add(sprite);
+  return sprite;
+}
+
+function createDoor(id, x, y, z, rotY, label) {
+  const door = createTexturedBox(1.8, 2.4, 0.15, 0x5a3a1a, x, y, z);
+  door.rotation.y = rotY || 0;
+  door.userData = { id, open: false, originalX: x, originalZ: z, rotY: rotY || 0 };
+  doorsMeshes[id] = door;
+  if (label) createLabel(label, x, y + 1.6, z + (rotY ? 0 : 0.3));
+  return door;
+}
+
+function buildHospital() {
+  // Главное здание (коридор)
+  // Стены
+  createTexturedBox(40, 4, 0.4, 0xccccaa, 0, 2, -10); // задняя
+  createTexturedBox(40, 4, 0.4, 0xccccaa, 0, 2, 10);  // передняя
+  createTexturedBox(0.4, 4, 20, 0xccccaa, -20, 2, 0); // левая
+  createTexturedBox(0.4, 4, 20, 0xccccaa, 20, 2, 0);  // правая
+
+  // Пол больницы (кафель)
+  const floorMat = new THREE.MeshStandardMaterial({ color: 0xeeeeee, roughness: 0.3 });
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(40, 20), floorMat);
+  floor.rotation.x = -Math.PI / 2;
+  floor.position.y = 0.01;
+  floor.position.z = 0;
+  scene.add(floor);
+
+  // Потолок
+  const ceil = new THREE.Mesh(new THREE.PlaneGeometry(40, 20), new THREE.MeshStandardMaterial({ color: 0xdddddd }));
+  ceil.rotation.x = Math.PI / 2;
+  ceil.position.y = 4;
+  scene.add(ceil);
+
+  // === Блок шизоидов (камеры) ===
+  for (let i = 0; i < 3; i++) {
+    const cx = -15 + i * 6;
+    createTexturedBox(5, 3.5, 0.3, 0xaaaacc, cx, 1.75, -6); // задняя стена камеры
+    createTexturedBox(0.3, 3.5, 4, 0xaaaacc, cx - 2.5, 1.75, -8);
+    createTexturedBox(0.3, 3.5, 4, 0xaaaacc, cx + 2.5, 1.75, -8);
+    createDoor('cell_' + (i + 1), cx, 1.2, -6.1, 0, 'Камера ' + (i + 1));
+    // Кровать
+    createTexturedBox(2, 0.4, 1, 0x886644, cx, 0.3, -8.5);
+  }
+  // Карцер
+  createTexturedBox(4, 3.5, 0.3, 0x555566, 8, 1.75, -6);
+  createTexturedBox(0.3, 3.5, 4, 0x555566, 6, 1.75, -8);
+  createTexturedBox(0.3, 3.5, 4, 0x555566, 10, 1.75, -8);
+  createDoor('karcer', 8, 1.2, -6.1, 0, 'Карцер');
+
+  // === Оружейная ===
+  createTexturedBox(8, 4, 0.4, 0x8B4513, -12, 2, 6);
+  createTexturedBox(0.4, 4, 6, 0x8B4513, -16, 2, 8);
+  createTexturedBox(0.4, 4, 6, 0x8B4513, -8, 2, 8);
+  createDoor('armory_main', -12, 1.2, 6.1, 0, 'Оружейная');
+  createDoor('armory_black', -16.1, 1.2, 9, Math.PI / 2, 'Чёрный выход');
+  // Полки с оружием
+  for (let i = 0; i < 4; i++) {
+    createTexturedBox(0.6, 1.5, 0.3, 0x444444, -14.5 + i * 1.5, 1.2, 9.5);
+  }
+
+  // === Комната охраны (КПП) ===
+  createTexturedBox(6, 4, 0.4, 0x556677, 0, 2, 6);
+  createTexturedBox(0.4, 4, 5, 0x556677, -3, 2, 8);
+  createTexturedBox(0.4, 4, 5, 0x556677, 3, 2, 8);
+  createDoor('security', 0, 1.2, 6.1, 0, 'КПП / Охрана');
+  createTexturedBox(2, 1, 0.8, 0x333333, 0, 1, 8.5); // пульт
+
+  // === Медблок ===
+  createTexturedBox(12, 4, 0.4, 0xaaddcc, 12, 2, 6);
+  createTexturedBox(0.4, 4, 8, 0xaaddcc, 6, 2, 9);
+  createTexturedBox(0.4, 4, 8, 0xaaddcc, 18, 2, 9);
+  createDoor('medblock', 12, 1.2, 6.1, 0, 'Медблок');
+  // Операционные столы
+  for (let i = 0; i < 2; i++) {
+    createTexturedBox(2.5, 0.8, 1.2, 0xeeeeee, 9 + i * 5, 0.5, 10);
+    createTexturedBox(0.3, 1.5, 0.3, 0xffffaa, 9 + i * 5, 1.8, 10); // лампа
+  }
+  // Лаборатория
+  createTexturedBox(3, 1, 1.5, 0x88aacc, 16, 0.6, 11);
+  createLabel('Хим. лаборатория', 16, 2.2, 11);
+
+  // === Комната менеджера ===
+  createTexturedBox(6, 4, 0.4, 0x886644, -6, 2, -2);
+  createTexturedBox(0.4, 4, 5, 0x886644, -9, 2, 0);
+  createTexturedBox(0.4, 4, 5, 0x886644, -3, 2, 0);
+  createDoor('manager', -6, 1.2, -2.1, Math.PI, 'Менеджер');
+  createTexturedBox(2.5, 0.8, 1.2, 0x5a3a1a, -6, 0.5, 1); // стол
+  createTexturedBox(0.8, 0.8, 0.8, 0x333333, -4.5, 0.5, 1); // сейф
+
+  // === Кафетерий ===
+  createTexturedBox(10, 4, 0.4, 0xccaa88, 8, 2, -2);
+  createTexturedBox(0.4, 4, 6, 0xccaa88, 3, 2, 0);
+  createTexturedBox(0.4, 4, 6, 0xccaa88, 13, 2, 0);
+  createDoor('cafeteria', 8, 1.2, -2.1, Math.PI, 'Кафетерий');
+  for (let i = 0; i < 3; i++) {
+    createTexturedBox(1.5, 0.7, 1, 0x8B4513, 5 + i * 2.5, 0.4, 1);
+  }
+  createTexturedBox(4, 1.2, 0.8, 0x666666, 10, 0.7, 2.5); // стойка
+
+  // Склад продуктов
+  createTexturedBox(5, 3.5, 0.3, 0x887766, 15, 1.75, -4);
+  createDoor('storage_food', 15, 1.2, -4.1, Math.PI, 'Склад продуктов');
+
+  // === Комната уборщиков ===
+  createTexturedBox(5, 3.5, 0.3, 0x668866, -15, 1.75, 2);
+  createDoor('cleaner', -15, 1.2, 2.1, 0, 'Уборщики');
+  createTexturedBox(0.3, 1.5, 0.3, 0x888888, -16, 0.8, 3.5); // швабра
+}
+
+function buildStreet() {
+  // Киоск документов
+  createTexturedBox(4, 2.5, 3, 0x445566, 5, 1.25, 22);
+  createLabel('Киоск документов / Паспорт', 5, 3, 22);
+
+  // Переулок торговца
+  createTexturedBox(3, 2.2, 2.5, 0x333322, -12, 1.1, 28);
+  createLabel('Нелегальный торговец', -12, 2.8, 28);
+
+  // Фонари
+  for (let i = -2; i <= 2; i++) {
+    createTexturedBox(0.2, 4, 0.2, 0x444444, i * 12, 2, 18);
+  }
+}
+
+function buildSupplyBase() {
+  // Ангар
+  createTexturedBox(14, 5, 10, 0x555544, 35, 2.5, 15);
+  createDoor('supply_base', 28, 1.5, 15, Math.PI / 2, 'База снабженцев');
+  // Грузовик
+  createTexturedBox(5, 2, 2.5, 0x224422, 30, 1.2, 8);
+  createTexturedBox(1.5, 1.2, 2.2, 0x333333, 27.5, 1.5, 8); // кабина
+  // Ящики
+  for (let i = 0; i < 5; i++) {
+    createTexturedBox(1.2, 1, 1.2, 0x8B4513, 32 + (i % 3) * 1.5, 0.6, 12 + Math.floor(i / 3) * 1.5);
+  }
+}
+
+// ===================== ИГРОК =====================
+function createPlayerMesh(color = 0x4488ff) {
+  const group = new THREE.Group();
+  const body = new THREE.Mesh(
+    new THREE.BoxGeometry(0.6, 1.2, 0.4),
+    new THREE.MeshStandardMaterial({ color })
+  );
+  body.position.y = 0.9;
+  body.castShadow = true;
+  group.add(body);
+  const head = new THREE.Mesh(
+    new THREE.BoxGeometry(0.4, 0.4, 0.4),
+    new THREE.MeshStandardMaterial({ color: 0xffccaa })
+  );
+  head.position.y = 1.7;
+  group.add(head);
+  return group;
+}
+
+// ===================== СЕТЬ =====================
+function connectSocket() {
+  socket = io(window.location.origin);
+  socket.on('connect', () => {
+    console.log('Connected to server');
+    socket.emit('join', {
+      name: player.name,
+      role: player.role,
+      rank: player.rank,
+      playTime: playTimeMinutes,
+      money: money,
+      x: camera.position.x,
+      z: camera.position.z,
+      inventory: inventory,
+      passport: player.passport
+    });
+  });
+
+  socket.on('init', (data) => {
+    player.id = data.id;
+    for (let id in data.players) {
+      if (id !== data.id) spawnOtherPlayer(data.players[id]);
+    }
+    for (let id in data.doors) {
+      if (doorsMeshes[id] && data.doors[id].open) {
+        openDoorVisual(id, true);
+      }
+    }
+  });
+
+  socket.on('playerJoined', (p) => spawnOtherPlayer(p));
+  socket.on('playerLeft', (id) => {
+    if (otherPlayers[id]) {
+      scene.remove(otherPlayers[id].mesh);
+      delete otherPlayers[id];
+    }
+  });
+  socket.on('playerMoved', (d) => {
+    if (otherPlayers[d.id]) {
+      otherPlayers[d.id].targetX = d.x;
+      otherPlayers[d.id].targetY = d.y;
+      otherPlayers[d.id].targetZ = d.z;
+      otherPlayers[d.id].targetRot = d.rotY;
+    }
+  });
+  socket.on('playerUpdated', (d) => {
+    if (otherPlayers[d.id]) {
+      Object.assign(otherPlayers[d.id], d);
+      if (d.modelScale && otherPlayers[d.id].mesh) {
+        otherPlayers[d.id].mesh.scale.set(d.modelScale.x, d.modelScale.y, d.modelScale.z);
+      }
+    }
+  });
+  socket.on('doorToggled', (d) => openDoorVisual(d.id, d.open));
+  socket.on('chatMessage', addChatMessage);
+  socket.on('bloodAdded', (b) => spawnBlood(b));
+  socket.on('bloodRemoved', (id) => {
+    if (bloodMeshes[id]) {
+      scene.remove(bloodMeshes[id]);
+      delete bloodMeshes[id];
+    }
+  });
+  socket.on('playerDamaged', (d) => {
+    if (d.id === player.id) {
+      player.hp = d.hp;
+      updateHUD();
+    }
+  });
+}
+
+function spawnOtherPlayer(p) {
+  if (otherPlayers[p.id]) return;
+  const mesh = createPlayerMesh(p.role === 'Шизоид' ? 0xcc4444 : 0x4488ff);
+  mesh.position.set(p.x, 0, p.z);
+  if (p.modelScale) mesh.scale.set(p.modelScale.x, p.modelScale.y, p.modelScale.z);
+  scene.add(mesh);
+  otherPlayers[p.id] = {
+    mesh,
+    targetX: p.x, targetY: p.y, targetZ: p.z, targetRot: p.rotY || 0,
+    name: p.name, role: p.role, rank: p.rank
+  };
+  // Имя над головой
+  const canvas = document.createElement('canvas');
+  canvas.width = 256; canvas.height = 64;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = 'rgba(0,0,0,0.6)';
+  ctx.fillRect(0,0,256,64);
+  ctx.fillStyle = '#fff';
+  ctx.font = '18px Arial';
+  ctx.textAlign = 'center';
+  ctx.fillText(p.name, 128, 25);
+  ctx.font = '14px Arial';
+  ctx.fillText(p.role + ' | ' + p.rank, 128, 48);
+  const tex = new THREE.CanvasTexture(canvas);
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex }));
+  sprite.scale.set(2.5, 0.6, 1);
+  sprite.position.y = 2.4;
+  mesh.add(sprite);
+}
+
+function openDoorVisual(id, open) {
+  const door = doorsMeshes[id];
+  if (!door) return;
+  door.userData.open = open;
+  if (open) {
+    door.position.x = door.userData.originalX + Math.sin(door.userData.rotY) * 1.5;
+    door.position.z = door.userData.originalZ + Math.cos(door.userData.rotY) * 1.5;
+  } else {
+    door.position.x = door.userData.originalX;
+    door.position.z = door.userData.originalZ;
+  }
+}
+
+function spawnBlood(b) {
+  const mesh = new THREE.Mesh(
+    new THREE.CircleGeometry(0.6, 12),
+    new THREE.MeshBasicMaterial({ color: 0x880000, transparent: true, opacity: 0.7 })
+  );
+  mesh.rotation.x = -Math.PI / 2;
+  mesh.position.set(b.x, 0.02, b.z);
+  scene.add(mesh);
+  bloodMeshes[b.id] = mesh;
+}
+
+// ===================== ЧАТ =====================
+function addChatMessage(msg) {
+  const box = document.getElementById('chatBox');
+  const div = document.createElement('div');
+  const pass = msg.passport ? ' [ПАСПОРТ]' : '';
+  const inf = msg.infected ? ' [ЗАРАЖЁН]' : '';
+  div.innerHTML = `<b style="color:#8cf">${msg.name}</b> <span style="color:#aaa">| ${msg.role} \( {msg.rank} \){pass}\( {inf}</span><br> \){msg.text}`;
+  box.appendChild(div);
+  box.scrollTop = box.scrollHeight;
+  if (box.children.length > 30) box.removeChild(box.firstChild);
+}
+
+// ===================== МОБИЛЬНОЕ УПРАВЛЕНИЕ =====================
+function setupMobile() {
+  document.getElementById('joystickZone').style.display = 'block';
+  document.getElementById('btnAction').style.display = 'block';
+  document.getElementById('btnFire').style.display = 'block';
+  document.getElementById('btnJump').style.display = 'block';
+
+  const zone = document.getElementById('joystickZone');
+  const knob = document.getElementById('joystickKnob');
+  zone.addEventListener('touchstart', e => {
+    e.preventDefault();
+    joyActive = true;
+    const t = e.touches[0];
+    const rect = zone.getBoundingClientRect();
+    joyDX = (t.clientX - rect.left - 70) / 50;
+    joyDY = (t.clientY - rect.top - 70) / 50;
+  });
+  zone.addEventListener('touchmove', e => {
+    e.preventDefault();
+    if (!joyActive) return;
+    const t = e.touches[0];
+    const rect = zone.getBoundingClientRect();
+    joyDX = Math.max(-1, Math.min(1, (t.clientX - rect.left - 70) / 50));
+    joyDY = Math.max(-1, Math.min(1, (t.clientY - rect.top - 70) / 50));
+    knob.style.left = (45 + joyDX * 40) + 'px';
+    knob.style.top = (45 + joyDY * 40) + 'px';
+  });
+  zone.addEventListener('touchend', () => {
+    joyActive = false;
+    joyDX = joyDY = 0;
+    knob.style.left = '45px';
+    knob.style.top = '45px';
+  });
+
+  // Обзор свайпом
+  renderer.domElement.addEventListener('touchstart', e => {
+    if (e.touches.length === 1 && e.touches[0].clientX > window.innerWidth * 0.4) {
+      touchLook.active = true;
+      touchLook.lastX = e.touches[0].clientX;
+      touchLook.lastY = e.touches[0].clientY;
+    }
+  });
+  renderer.domElement.addEventListener('touchmove', e => {
+    if (!touchLook.active) return;
+    const t = e.touches[0];
+    yaw -= (t.clientX - touchLook.lastX) * 0.005;
+    pitch -= (t.clientY - touchLook.lastY) * 0.005;
+    pitch = Math.max(-1.4, Math.min(1.4, pitch));
+    touchLook.lastX = t.clientX;
+    touchLook.lastY = t.clientY;
+  });
+  renderer.domElement.addEventListener('touchend', () => touchLook.active = false);
+
+  document.getElementById('btnJump').addEventListener('touchstart', e => { e.preventDefault(); keys['Space'] = true; });
+  document.getElementById('btnJump').addEventListener('touchend', () => keys['Space'] = false);
+  document.getElementById('btnAction').addEventListener('touchstart', e => { e.preventDefault(); tryInteract(); });
+  document.getElementById('btnFire').addEventListener('touchstart', e => { e.preventDefault(); tryFire(); });
+}
+
+// ===================== ИГРОВАЯ ЛОГИКА =====================
+function tryInteract() {
+  // Проверка дверей рядом
+  for (let id in doorsMeshes) {
+    const d = doorsMeshes[id];
+    const dist = camera.position.distanceTo(d.position);
+    if (dist < 2.5) {
+      if (socket) socket.emit('toggleDoor', id);
+      else openDoorVisual(id, !d.userData.open);
+      return;
+    }
+  }
+  // Киоск паспорта
+  if (camera.position.distanceTo(new THREE.Vector3(5, 1, 22)) < 4) {
+    player.passport = true;
+    addChatMessage({ name: 'Киоск', role: '', rank: '', text: 'Паспорт оформлен! Теперь можно проходить на территорию.', passport: false, infected: false });
+    if (socket) socket.emit('updatePlayer', { passport: true });
+  }
+  // Уборка крови
+  for (let id in bloodMeshes) {
+    const m = bloodMeshes[id];
+    if (camera.position.distanceTo(m.position) < 2.2 && (player.role === 'Уборщик' || inventory.includes('Швабра') || inventory.includes('Золотая швабра'))) {
+      if (socket) socket.emit('cleanBlood', id);
+      else {
+        scene.remove(m);
+        delete bloodMeshes[id];
+        money += 50;
+        localStorage.setItem('durka_money', money);
+        updateHUD();
+      }
+      return;
+    }
+  }
+}
+
+function tryFire() {
+  // Простой луч
+  const dir = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+  const ray = new THREE.Raycaster(camera.position, dir, 0, 15);
+  // Попадание по другим игрокам / ботам можно расширить
+  if (socket) {
+    // Пример урона ближайшему
+    let nearest = null, minD = 8;
+    for (let id in otherPlayers) {
+      const d = camera.position.distanceTo(otherPlayers[id].mesh.position);
+      if (d < minD) { minD = d; nearest = id; }
+    }
+    if (nearest) socket.emit('damage', { targetId: nearest, amount: 15 });
+  }
+}
+
+function updateHUD() {
+  document.getElementById('hpFill').style.width = (player.hp / player.maxHp * 100) + '%';
+  document.getElementById('hpText').textContent = Math.round(player.hp) + ' / ' + player.maxHp;
+  document.getElementById('money').textContent = '$' + money;
+  document.getElementById('rankInfo').textContent = `Роль: ${player.role} | Звание: ${player.rank} | Время: ${playTimeMinutes} мин`;
+  const slots = document.querySelectorAll('.slot');
+  slots.forEach((s, i) => {
+    s.textContent = inventory[i] || (i + 1);
+    s.classList.toggle('active', i === currentSlot);
+  });
+}
+
+// ===================== БОТЫ (оффлайн) =====================
+function spawnBots() {
+  const botRoles = ['Шизоид', 'Охранник', 'Уборщик', 'Житель'];
+  for (let i = 0; i < 6; i++) {
+    const role = botRoles[i % botRoles.length];
+    const mesh = createPlayerMesh(role === 'Шизоид' ? 0xaa3333 : 0x3366aa);
+    const x = (Math.random() - 0.5) * 30;
+    const z = (Math.random() - 0.5) * 20;
+    mesh.position.set(x, 0, z);
+    scene.add(mesh);
+    bots.push({
+      mesh,
+      role,
+      vx: (Math.random() - 0.5) * 0.03,
+      vz: (Math.random() - 0.5) * 0.03,
+      timer: Math.random() * 5
+    });
+  }
+}
+
+function updateBots(dt) {
+  bots.forEach(b => {
+    b.timer -= dt;
+    if (b.timer <= 0) {
+      b.vx = (Math.random() - 0.5) * 0.04;
+      b.vz = (Math.random() - 0.5) * 0.04;
+      b.timer = 2 + Math.random() * 4;
+    }
+    b.mesh.position.x += b.vx;
+    b.mesh.position.z += b.vz;
+    // Границы
+    b.mesh.position.x = Math.max(-25, Math.min(40, b.mesh.position.x));
+    b.mesh.position.z = Math.max(-15, Math.min(35, b.mesh.position.z));
+  });
+}
+
+// ===================== ГЛАВНЫЙ ЦИКЛ =====================
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05);
+
+  if (player) {
+    // Управление
+    const speed = (keys['ShiftLeft'] ? 8 : 4.5) * (player.rank.includes('Одержимый') ? 1.35 : 1);
+    const forward = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
+    const right = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
+
+    let mx = 0, mz = 0;
+    if (keys['KeyW'] || keys['ArrowUp']) { mx += forward.x; mz += forward.z; }
+    if (keys['KeyS'] || keys['ArrowDown']) { mx -= forward.x; mz -= forward.z; }
+    if (keys['KeyA'] || keys['ArrowLeft']) { mx -= right.x; mz -= right.z; }
+    if (keys['KeyD'] || keys['ArrowRight']) { mx += right.x; mz += right.z; }
+    if (isMobile && joyActive) {
+      mx += -joyDY * forward.x + joyDX * right.x;
+      mz += -joyDY * forward.z + joyDX * right.z;
+    }
+
+    const len = Math.sqrt(mx * mx + mz * mz);
+    if (len > 0) { mx /= len; mz /= len; }
+
+    velocity.x = mx * speed;
+    velocity.z = mz * speed;
+
+    // Гравитация / прыжок
+    if (keys['Space'] && canJump) {
+      velocity.y = 7;
+      canJump = false;
+    }
+    velocity.y -= 20 * dt;
+    camera.position.x += velocity.x * dt;
+    camera.position.y += velocity.y * dt;
+    camera.position.z += velocity.z * dt;
+    if (camera.position.y < 1.6) {
+      camera.position.y = 1.6;
+      velocity.y = 0;
+      canJump = true;
+    }
+
+    // Камера
+    camera.rotation.order = 'YXZ';
+    camera.rotation.y = yaw;
+    camera.rotation.x = pitch;
+
+    // Сеть
+    if (socket && socket.connected) {
+      socket.emit('move', {
+        x: camera.position.x,
+        y: camera.position.y,
+        z: camera.position.z,
+        rotY: yaw
+      });
+    }
+
+    // Интерполяция других игроков
+    for (let id in otherPlayers) {
+      const op = otherPlayers[id];
+      op.mesh.position.x += (op.targetX - op.mesh.position.x) * 0.15;
+      op.mesh.position.z += (op.targetZ - op.mesh.position.z) * 0.15;
+      op.mesh.rotation.y = op.targetRot;
+    }
+
+    updateBots(dt);
+
+    // Набор времени (каждую минуту реального времени +1)
+    // Для теста используем кнопку
+  }
+
+  renderer.render(scene, camera);
+}
+
+// ===================== UI И СТАРТ =====================
+document.getElementById('startBtn').onclick = () => {
+  const name = document.getElementById('nameInput').value.trim() || 'Игрок';
+  let role = document.getElementById('roleSelect').value;
+  player = {
+    name,
+    role,
+    rank: 'Новенький',
+    hp: 100,
+    maxHp: 100,
+    passport: false,
+    infected: false,
+    modelScale: { x:1, y:1, z:1 }
+  };
+  applyRankRewards(false);
+  document.getElementById('menu').style.display = 'none';
+  initThree();
+  connectSocket();
+  spawnBots();
+  updateHUD();
+
+  // Набор времени
+  setInterval(() => {
+    playTimeMinutes++;
+    localStorage.setItem('durka_playTime', playTimeMinutes);
+    applyRankRewards(true);
+  }, 60000);
+};
+
+document.getElementById('testBtn').onclick = () => {
+  playTimeMinutes += 20;
+  localStorage.setItem('durka_playTime', playTimeMinutes);
+  if (player) applyRankRewards(true);
+  alert('Добавлено +20 минут. Текущее время: ' + playTimeMinutes + ' мин');
+};
+
+document.getElementById('chatBtn').onclick = () => {
+  const inp = document.getElementById('chatInput');
+  if (inp.style.display === 'none' || !inp.style.display) {
+    inp.style.display = 'block';
+    inp.focus();
+  } else {
+    const text = inp.value.trim();
+    if (text) {
+      if (socket) socket.emit('chat', text);
+      else addChatMessage({ name: player.name, role: player.role, rank: player.rank, text, passport: player.passport, infected: false });
+      inp.value = '';
+    }
+    inp.style.display = 'none';
+  }
+};
+document.getElementById('chatInput').addEventListener('keydown', e => {
+  if (e.code === 'Enter') document.getElementById('chatBtn').click();
+});
+
+document.addEventListener('keydown', e => {
+  if (e.code === 'KeyE') tryInteract();
+  if (e.code === 'KeyF') tryFire();
+  if (e.code >= 'Digit1' && e.code <= 'Digit4') {
+    currentSlot = parseInt(e.code.replace('Digit', '')) - 1;
+    updateHUD();
+  }
+});
+</script>
+</body>
+</html>
